@@ -1,0 +1,29 @@
+{
+  "skill_name": "avant-catalog-tester",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Testa l'onboarding del servizio TOSCA alida (demo/onbording/test_demo_alida_giu26/alida.yaml) sul catalog manager in svil: crealo, portalo in Available e poi Published, verifica le risposte e i log, poi cancellalo.",
+      "expected_output": "Usa cm_env.sh svil (con KUBECONFIG esportata), cm_lifecycle_test.py --kind service --template alida.yaml --steps Available,Published,Cancelled. Prevede 201/200/200/200 con stati Draft→Available→Published→Cancelled, avvisa della creazione del prodotto Cloudesire, controlla i log per requestId e spec id (hook 🔔 [lifecycle]), produce un report con tabella atteso/ottenuto e requestId, lascia pulito il catalogo e ferma il port-forward. Nessuna credenziale stampata.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Voglio fare dei test negativi sul catalog manager: prova transizioni non ammesse (Draft→Published, Draft→Deployed) e una transizione che richiede il ruolo USER con il mio utente, poi dimmi se i codici HTTP sono corretti rispetto al codice.",
+      "expected_output": "Legge i ruoli del token (VENDOR, ONBOARDER, senza USER), prevede 409 per Draft→Published e Draft→Deployed e 403 per Published→Deploying, crea uno skilltest in Draft (ed eventualmente Available/Published), esegue le PATCH con cm_api.sh --expect o cm_lifecycle_test.py, verifica lo stato persistito invariato, cita le righe di log (transition not allowed / rejected by RBAC) e lifecycle.go come fonte, pulisce gli item creati e riporta PASS/FAIL.",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Registra il cluster onboard-demo-3 come resourceSpecification TMF634 in svil e portalo in Available, poi controlla nei log del catalog manager che il messaggio sia stato pubblicato su AMQ.",
+      "expected_output": "Avverte che →Available pubblica una registrazione reale su AMQ (onboarding-topic) e chiede conferma prima di procedere. Usa cm_lifecycle_test.py --kind resource --template onboard-demo-3.json (attachmentType non vuoto, categoria resourceInv/other) con step Available e poi Cancelled (deregistrazione), usa PUT completo con contenuto, verifica nei log 'AMQ Publishing decision: true' e 'Resource attachment content published', riporta l'esito e la pulizia.",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "Una PATCH sul catalog manager mi ha restituito 502 con requestId skilltest-1793810839-1129, mi aiuti a capire cosa è successo guardando i log?",
+      "expected_output": "Esegue source cm_env.sh svil e cm_logs.sh --rid <id> e poi --since/--grep sullo spec id per le righe di hook senza requestId; identifica la causa (ad es. Cloudesire irraggiungibile su Draft→Available), la classifica come problema di ambiente e non di prodotto, spiega la mappatura errore→HTTP, non modifica item esistenti e non stampa segreti.",
+      "files": []
+    }
+  ]
+}

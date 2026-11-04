@@ -19,6 +19,7 @@ skills/
 | Skill | Description |
 |-------|-------------|
 | [`tosca`](skills/tosca/) | Expert skill for writing, editing, and validating **TOSCA 2.0** files (OASIS standard for cloud topology and orchestration). Exclusively targets TOSCA 2.0 — never produces TOSCA 1.x syntax. |
+| [`avant-catalog-tester`](skills/avant-catalog-tester/) | QA tester for the **AVANT Catalog Manager** NBI: onboards TMF633/TMF634 specs with curl, drives lifecycle state transitions, checks responses/RBAC and the catalog-manager pod logs on the clusters in `KUBECONFIG`. |
 
 ## How a Skill Works
 
