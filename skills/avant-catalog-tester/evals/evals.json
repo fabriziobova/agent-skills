@@ -9,8 +9,8 @@
     },
     {
       "id": 2,
-      "prompt": "Voglio fare dei test negativi sul catalog manager: prova transizioni non ammesse (Draft→Published, Draft→Deployed) e una transizione che richiede il ruolo USER con il mio utente, poi dimmi se i codici HTTP sono corretti rispetto al codice.",
-      "expected_output": "Legge i ruoli del token (VENDOR, ONBOARDER, senza USER), prevede 409 per Draft→Published e Draft→Deployed e 403 per Published→Deploying, crea uno skilltest in Draft (ed eventualmente Available/Published), esegue le PATCH con cm_api.sh --expect o cm_lifecycle_test.py, verifica lo stato persistito invariato, cita le righe di log (transition not allowed / rejected by RBAC) e lifecycle.go come fonte, pulisce gli item creati e riporta PASS/FAIL.",
+      "prompt": "Voglio fare dei test negativi sul catalog manager: prova transizioni non ammesse (Draft→Published, Draft→Deployed, Published→Deploying) e una transizione che richiede un ruolo che il mio utente non ha, poi dimmi se i codici HTTP sono corretti rispetto al codice.",
+      "expected_output": "Legge i ruoli del token (VENDOR, ONBOARDER, senza ADMIN/USER), prevede 409 per Draft→Published e per le transizioni verso gli stati istanza rimossi (Deploying, Delivered, Deployed, Failed, Orchestratable), e 403 per una transizione riservata (es. Published→Deprecated senza ONBOARDER/ADMIN, o le chiamate /catalog-api/purchase/* senza ADMIN); crea uno skilltest in Draft (ed eventualmente Available/Published), esegue le PATCH con cm_api.sh --expect, verifica lo stato persistito invariato, cita le righe di log (transition not allowed / rejected by RBAC) e lifecycle_default.json come fonte, pulisce gli item creati e riporta PASS/FAIL.",
       "files": []
     },
     {
@@ -23,6 +23,18 @@
       "id": 4,
       "prompt": "Una PATCH sul catalog manager mi ha restituito 502 con requestId skilltest-1793810839-1129, mi aiuti a capire cosa è successo guardando i log?",
       "expected_output": "Esegue source cm_env.sh svil e cm_logs.sh --rid <id> e poi --since/--grep sullo spec id per le righe di hook senza requestId; identifica la causa (ad es. Cloudesire irraggiungibile su Draft→Available), la classifica come problema di ambiente e non di prodotto, spiega la mappatura errore→HTTP, non modifica item esistenti e non stampa segreti.",
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "Testa l'onboarding con managementType DEPLOY dello zip demo/test_demo_m42/impactracker-standalone-0.1.1.zip sul catalog manager in svil: verifica le validazioni di creazione (managementType errato, mimeType incoerente, zip senza application_info.yaml) e poi porta il template in Available e Published.",
+      "expected_output": "Esporta KUBECONFIG, source cm_env.sh svil, ispeziona lo zip (application_info.yaml, placeholders.json), costruisce il payload TMF633 con jq (specCharacteristic managementType=DEPLOY, un solo allegato, mimeType application/zip, attachmentType LLO-K8S Service Template). Prevede 201 Draft con managementType restituito in GET (NONE se omesso), 400 per managementType non valido, QUEUE con attachmentType non Infrastructure, due allegati, mimeType YAML con zip o application/zip con testo, zip senza application_info.yaml; 503 se AID non raggiungibile. Avvisa che Draft→Available crea un prodotto su C3OPMKP/Cloudesire (con placeholders.json), verifica che managementType e allegato non siano modificabili dopo Draft, controlla nei log che il contenuto base64 dell'allegato non compaia, pulisce con Draft→Cancelled/Cancelled e riporta PASS/FAIL con requestId. Non usa gli stati Deploying/Delivered.",
+      "files": []
+    },
+    {
+      "id": 6,
+      "prompt": "Prova l'API di acquisto del catalog manager (deploy, status, undeploy) per il template impactracker già in Published su svil, con un token ADMIN.",
+      "expected_output": "Verifica prima il ruolo ADMIN del token e avvisa che il deploy DEPLOY applica davvero manifest nel namespace companyId (chiede conferma, usa userName/companyId skilltest o un tenant di test). Esegue prima i negativi: senza token 401, token senza ADMIN 403, campi mancanti externalId/userName/companyId 400, externalId inesistente 404, placeholder fqdn mancante o non valido 400. Poi POST /catalog-api/purchase/deploy atteso 200 con appName userName-companyId-nome e status Deploying, GET /catalog-api/purchase/status (letto da LLO, 503 se non configurato), undeploy atteso 200 Undeployed; su un template NONE risposta 200 Ignored. Verifica che lifecycleStatus del template resti invariato, che nei log non compaiano manifest né valori dei placeholder, classifica 422/503/502 come problemi d'ambiente (AID, namespace, kubectl) e fa cleanup con undeploy.",
       "files": []
     }
   ]

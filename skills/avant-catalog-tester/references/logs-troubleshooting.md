@@ -28,10 +28,12 @@ Format is logrus text: `time=… level=info msg="…" remoteAddr=… requestId=�
 | `🔑 [lifecycle] caller roles: […]` | roles used for transition RBAC | time |
 | `🚫 [lifecycle] transition … rejected by RBAC` | per-transition 403 | spec id |
 | `🗑️  [lifecycle] Draft→Cancelled: hard-deleting …` | hard delete | spec id |
-| `🔔 [lifecycle] …` | hooks (Cloudesire create/delete, cleanup) | spec id |
-| `🧭 [lifecycle router] … redirected`, `lifecycle_router_audit` | Deploying routing (TOSCA→Orchestratable…) | spec id |
-| `🚀 [k8s] Async deploy started`, `✅ [k8s] Deploy SUCCEEDED`, `❌ [k8s] Deploy FAILED` | LLO-K8S deploy | spec id |
+| `🔔 [lifecycle] …` | hooks (Cloudesire create/delete product, Fulcrum service type) | spec id |
+| `❌ Purchase action failed for template "<id>": …` | purchase deploy/undeploy/status error (error text starts with the HTTP code) | requestId |
+| `placeholders` / AID `validate`/`transform` lines, `kubectl apply`/`delete` lines | DEPLOY action steps | requestId, appName |
+| `🚫 AMQ …`, `📤 … published` | TMF634 events and the `QUEUE` purchase message (same `AMQ_TOPIC`) | spec id / requestId |
 | `📊 AMQ Publishing decision: true\|false`, `📤 Resource attachment content published…`, `🚫 AMQ publishing skipped…` | TMF634 AMQ | spec id |
+| attachment content / manifest / placeholder values in any line | **leak** (R1.AC14, R6.AC11) — report as security finding | grep |
 | `Passed http: panic serving …` | informational wording, **not** a real panic | requestId |
 
 Hook lines usually have **no requestId**: search by spec id and time window. When several testers use
@@ -46,10 +48,16 @@ the same environment, filter strictly on your ids.
 | `/health` unreachable | port-forward died / port busy | `CM_LOCAL_PORT=18080`, re-source `cm_env.sh`, check `/tmp/cm-pf-<env>.log` |
 | 401 on every call | token expired (short TTL) | re-`source cm_env.sh --no-pf` |
 | 403 `Insufficient permissions` | endpoint RBAC (role missing in token) | check `cm_token_roles` |
-| 403 on Published→Deploying/Delivered | caller lacks USER | expected for VENDOR/ONBOARDER-only users |
+| 403 on any purchase call | token lacks ADMIN (`service:purchase`) | expected for VENDOR/ONBOARDER/USER; ask for an ADMIN token |
+| 409 on PATCH to Deploying/Delivered/Deployed/Failed/Orchestratable | states removed from the template lifecycle | expected |
 | 409 `transition … not allowed` | illegal transition | expected if the graph forbids it |
 | 502/500 on Draft→Available (service) | Cloudesire (`CLOUDESIRE_*`) unreachable or rejecting | environment issue; quote the 🔔/❌ Cloudesire log line |
-| Fulcrum Deploying fails | `FULCRUM_CORE_BASE_URL` misconfigured (svil shows port `80081`) | environment issue |
+| 503 on create of DEPLOY zip / purchase deploy | `AID_BASE_URL` unset or aid-transformer down | environment issue (check `AID_BASE_URL`, `AID_TIMEOUT`) |
+| 503 `Kubernetes deploy is not enabled` / `LLO status API is not configured` / `Fulcrum Core client is not configured` | `K8S_ENABLED` off, `LLO_STATUS_BASE_URL` / `FULCRUM_CORE_*` missing | environment issue |
+| 422 `tenant not ready` | namespace `companyId` missing or without nodes (`K8S_TENANT_NODE_LABEL`) | use a real tenant/company id |
+| 422 on QUEUE deploy | zip has zero/many JSON or no top-level `tenant` | payload problem |
+| 502 `kubectl apply/delete failed` | RBAC of the catalog-manager service account on the tenant namespace or bad manifest | quote the log line |
+| 501 on undeploy of single YAML / FULCRUM status | not implemented by design | expected |
 | `AMQ publishing skipped … attachment content is empty` | resource PUT without attachment content | send full payload on PUT |
 | 400 `'attachment[0].attachmentType' is mandatory` | TMF634 needs a non-empty attachmentType | set one |
 | 500 whose details say "not found" | error→status mapping is case-sensitive | report as bug |
@@ -57,4 +65,4 @@ the same environment, filter strictly on your ids.
 
 Check env config of the pod when in doubt (don't print secrets):
 `kubectl --context $CM_CONTEXT -n $CM_NS get deploy $CM_DEPLOY -o json | jq -r '.spec.template.spec.containers[0].env[] | select(.value) | "\(.name)=\(.value)"' | grep -Ev 'PASS|SECRET|TOKEN|KEY'`
-(useful: `AUTH_ENABLED`, `AMQ_ENABLED`, `AMQ_TOPIC`, `K8S_ENABLED`, `LOG_LEVEL`, `VALIDATION_LEVEL`, `CLOUDESIRE_*` URLs, `FULCRUM_CORE_BASE_URL`).
+(useful: `AUTH_ENABLED`, `AMQ_ENABLED`, `AMQ_TOPIC`, `K8S_ENABLED`, `K8S_TENANT_NODE_LABEL`, `AID_BASE_URL`, `AID_TIMEOUT`, `LLO_STATUS_BASE_URL`, `MAX_JSON_BODY_BYTES`, `APPLICATION_INFO_FILENAME`, `LIFECYCLE_CONFIG_PATH`, `LOG_LEVEL`, `VALIDATION_LEVEL`, `CLOUDESIRE_*` URLs, `FULCRUM_CORE_BASE_URL`).

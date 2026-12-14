@@ -3,12 +3,15 @@ name: avant-catalog-tester
 description: >
   Act as a QA tester for the AVANT Catalog Manager NBI (TMF633 serviceSpecification / TMF634
   resourceSpecification). Use this skill whenever the user wants to test, verify, smoke-test or debug the
-  catalog manager: calling its APIs with curl, onboarding a TOSCA / LLO-K8S / Fulcrum service or a resource
-  (e.g. K8s cluster registration) into the catalog, driving lifecycleStatus transitions (Draft, Available,
-  Published, Deploying, Deployed, Failed, Orchestratable, Delivered, Cancelled), checking RBAC/409/403
+  catalog manager: calling its APIs with curl, onboarding a service with a `managementType`
+  (NONE / QUEUE / DEPLOY / EXTERNAL_SERVICE / FULCRUM; zip with application_info.yaml and placeholders.json,
+  TOSCA, LLO-K8S, Fulcrum, Infrastructure Service Template) or a resource (e.g. K8s cluster registration),
+  driving the template lifecycleStatus (Draft, Available, Published, Deprecated, Archived, Cancelled), testing
+  the post-purchase API /catalog-api/purchase/{deploy,undeploy,status} (ADMIN), checking RBAC/409/403/400
   responses, or reading the catalog-manager pod logs on the Kubernetes clusters in KUBECONFIG (svil /
   ipcei-sviluppo-1, demo / ipcei-demo). Trigger also on Italian requests like "testa il catalog manager",
-  "fai l'onboarding nel catalogo", "prova i passaggi di stato", "controlla i log del catalog manager".
+  "fai l'onboarding nel catalogo", "prova i passaggi di stato", "testa deploy/acquisto managementType",
+  "controlla i log del catalog manager".
 ---
 
 # AVANT Catalog Manager tester
@@ -24,17 +27,21 @@ clear PASS/FAIL report and you leave the catalog clean.
 |---|---|
 | Catalog manager repo | `/home/fabrizio/progetti/IPCEI/code/catalog-manager` |
 | Test tooling | `demo/util/` → `cm_env.sh`, `cm_api.sh`, `cm_logs.sh`, `cm_lifecycle_test.py`, `get_jwt.py`, `catalog_cleaner.py` |
-| Demo payloads | `demo/onbording/…`, `demo/test_demo_fulcrum/…` (see `references/payloads.md`) |
-| Source of truth (states/RBAC) | `internal/catalogdb/lifecycle.go`, `internal/catalogdb/core_service.go`, `internal/nbi/handler.go`, `pkg/auth/rbac.go`, `pkg/catalogcore/manager.go` |
-| Docs / wiki | `docs/` (api-reference, Avant-CatalogStates, Avant-CreateProduct), `knowledge/wiki/` |
+| Demo payloads | `demo/test_demo_m42/` (DEPLOY zip), `demo/onbording/…`, `demo/test_demo_fulcrum/…` (see `references/payloads.md`) |
+| Source of truth (states/RBAC/purchase) | `internal/catalogdb/lifecycle_default.json`, `lifecycle.go`, `core_service.go`, `management_type.go`, `purchase_service.go`, `deploy_action.go`, `queue_action.go`, `fulcrum_action.go`, `internal/nbi/handler_purchase.go`, `pkg/auth/rbac.go` |
+| Spec | `.walden/specs/managementtype-onboarding-purchase/` (requirements R1–R10) — read it when a result surprises you |
+| Docs / wiki | `docs/`, `api/openapi.yaml`, `knowledge/wiki/` (wiki can lag the code) |
 
-If behaviour and docs disagree, **the Go code wins** (e.g. the wiki says `Cancelled` is not implemented —
-it is). Re-read `lifecycle.go` when a result surprises you: the code may have changed since this skill was written.
+If behaviour and docs disagree, **the Go code wins**. The catalog manager now handles the **template** only:
+instance states (Deploying/Delivered/Deployed/Failed/Orchestratable) and the lifecycle router are gone;
+post-purchase actions run through the ADMIN-only purchase API and never change `lifecycleStatus`.
+`demo/util/cm_lifecycle_test.py` is aligned with the template-only graph and supports `--management-type`,
+zip templates and the purchase API (`--purchase negatives|full`); `cm_api.sh` covers ad-hoc/negative calls.
 
 Reference files (read when needed):
-- `references/api-endpoints.md` — routes, curl recipes, validation rules, error→HTTP mapping.
-- `references/lifecycle-rbac.md` — state machine, per-transition roles, hooks, AMQ, expected outcomes.
-- `references/payloads.md` — which demo payload to use for which scenario, categories, attachmentTypes.
+- `references/api-endpoints.md` — routes, curl recipes, validation rules (managementType, zip), Purchase API, error→HTTP mapping.
+- `references/lifecycle-rbac.md` — template-only state machine, per-transition roles, hooks, expected outcomes.
+- `references/payloads.md` — payloads (incl. DEPLOY zip `demo/test_demo_m42/`), jq recipes, scenarios.
 - `references/logs-troubleshooting.md` — log patterns and known failure causes.
 
 ## Environment setup (always first)
@@ -70,13 +77,17 @@ sourcing. At the end stop the port-forward: `kill $(cat /tmp/cm-pf-$CM_ENV-${CM_
    Use `--keep` only if the user wants to inspect the item afterwards, and say so in the report.
 3. **`demo` is shared:** ask for explicit confirmation before any write there.
 4. **Side effects beyond the catalog** — tell the user before triggering them:
-   - service `Draft→Available` creates a **Cloudesire product**; `→Cancelled` deletes it.
-   - resource `→Available` **publishes on AMQ** (`onboarding-topic`), e.g. a real K8s cluster registration
-     consumed by other components; `→Cancelled` publishes a deregistration.
-   - service `Published→Deploying` with an LLO-K8S template **really deploys** manifests on the cluster;
-     with Fulcrum it creates a Fulcrum Core instance.
+   - service `Draft→Available` creates a **C3OPMKP/Cloudesire product** (with `managementType` and
+     `placeholders.json`); `→Cancelled` deletes it (only that — no k8s/Fulcrum cleanup).
+   - resource `→Available` **publishes on AMQ** (`AMQ_TOPIC`), e.g. a real K8s cluster registration;
+     `→Cancelled` publishes a deregistration.
+   - service `→Published` with `managementType=FULCRUM` registers the service type/agent on Fulcrum Core.
+   - purchase `deploy`: DEPLOY → **really applies manifests** in namespace `companyId` (undeploy afterwards);
+     QUEUE → publishes on AMQ; FULCRUM → creates a Fulcrum service (undeploy with its `serviceId`).
+   Use dedicated `skilltest-…` user/company ids and never a real customer tenant.
 5. **Never print or copy credentials** (`get_jwt.py` contains passwords; tokens are secrets). Show at most
-   the decoded username/roles (`cm_token_roles`).
+   the decoded username/roles (`cm_token_roles`). Purchase calls need an **ADMIN** token — if the user has
+   none, run only the 401/403 negatives and ask for one.
 
 ## Workflow
 
@@ -84,20 +95,24 @@ sourcing. At the end stop the port-forward: `kill $(cat /tmp/cm-pf-$CM_ENV-${CM_
    For every step write down the expected HTTP code and resulting state from `references/lifecycle-rbac.md`,
    taking the caller's roles into account. Negative tests (409/403/400/401) are as valuable as the happy path.
 2. **Setup + health:** `source demo/util/cm_env.sh …`, then `demo/util/cm_api.sh --no-auth GET /health`.
-3. **Execute.** Prefer the end-to-end runner for lifecycle scenarios:
+3. **Execute.** Prefer the end-to-end runner for lifecycle and purchase scenarios:
    ```bash
    python3 demo/util/cm_lifecycle_test.py --kind service \
      --template demo/onbording/test_demo_alida_giu26/alida.yaml \
      --steps Available,Published,Cancelled --report /tmp/cm_report.json
+   # DEPLOY zip + purchase API (negatives only; use --purchase full for real deploy/status/undeploy, ADMIN token)
+   python3 demo/util/cm_lifecycle_test.py --kind service --management-type DEPLOY \
+     --template demo/test_demo_m42/impactracker-standalone-0.1.1.zip --steps Available,Published --purchase negatives
    ```
    It creates in Draft, GETs and LISTs, applies each step (service: PATCH `{"lifecycleStatus"}`; resource:
-   full PUT including attachment content), verifies the persisted state, polls async K8s deploys, scans the
-   logs for each requestId/spec id, cleans up and prints a report (exit code 0 = PASS).
-   Options: `--payload FILE` (full TMF JSON instead of `--template`), `--attachment-type`, `--category`,
-   `--version`, `--expect STATE=CODE` (override the built-in prediction), `--method put`,
-   `--deploy-timeout`, `--keep`, `--no-logs`, `--log-wait`.
-   Predictions come from tables copied from `lifecycle.go`: if a step fails, check whether the code changed
-   before calling it a bug.
+   full PUT including attachment content), verifies the persisted state, optionally runs the purchase API
+   checks (401/403/400/404, then deploy/status/undeploy; asserts `lifecycleStatus` unchanged), scans the logs
+   for each requestId/spec id, cleans up and prints a report (exit code 0 = PASS).
+   Options: `--payload FILE`, `--attachment-type`, `--category`, `--version`, `--management-type`,
+   `--purchase`, `--user-name`, `--company-id`, `--placeholder K=V`, `--retry`, `--expect STATE=CODE`,
+   `--expect-deploy/--expect-status CODE`, `--method put`, `--keep`, `--no-logs`, `--log-wait`.
+   Predictions mirror `lifecycle_default.json`: if a step fails, check whether the code changed before
+   calling it a bug. Creation-time negatives (bad managementType, mimeType…) still go through `cm_api.sh`.
 
    For ad-hoc or exploratory calls use `cm_api.sh` (curl wrapper with token and `X-Request-ID`):
    ```bash
