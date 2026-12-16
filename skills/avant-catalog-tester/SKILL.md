@@ -1,17 +1,14 @@
 ---
 name: avant-catalog-tester
 description: >
-  Act as a QA tester for the AVANT Catalog Manager NBI (TMF633 serviceSpecification / TMF634
-  resourceSpecification). Use this skill whenever the user wants to test, verify, smoke-test or debug the
-  catalog manager: calling its APIs with curl, onboarding a service with a `managementType`
-  (NONE / QUEUE / DEPLOY / EXTERNAL_SERVICE / FULCRUM; zip with application_info.yaml and placeholders.json,
-  TOSCA, LLO-K8S, Fulcrum, Infrastructure Service Template) or a resource (e.g. K8s cluster registration),
-  driving the template lifecycleStatus (Draft, Available, Published, Deprecated, Archived, Cancelled), testing
-  the post-purchase API /catalog-api/purchase/{deploy,undeploy,status} (ADMIN), checking RBAC/409/403/400
-  responses, or reading the catalog-manager pod logs on the Kubernetes clusters in KUBECONFIG (svil /
-  ipcei-sviluppo-1, demo / ipcei-demo). Trigger also on Italian requests like "testa il catalog manager",
-  "fai l'onboarding nel catalogo", "prova i passaggi di stato", "testa deploy/acquisto managementType",
-  "controlla i log del catalog manager".
+  QA tester for the AVANT Catalog Manager NBI (TMF633 serviceSpecification / TMF634 resourceSpecification).
+  Use whenever the user wants to test, verify, smoke-test or debug the catalog manager: curl calls to its
+  APIs, onboarding a service with a `managementType` (NONE/QUEUE/DEPLOY/EXTERNAL_SERVICE/FULCRUM; zip with
+  application_info.yaml, TOSCA, LLO-K8S) or a resource (K8s cluster registration), template lifecycleStatus
+  transitions (Draft, Available, Published, Deprecated, Archived, Cancelled), the ADMIN purchase API
+  /catalog-api/purchase/{deploy,undeploy,status}, RBAC/409/403/400 checks, or catalog-manager pod logs on
+  the clusters in KUBECONFIG (svil, demo). Also Italian requests: "testa il catalog manager", "fai
+  l'onboarding nel catalogo", "prova i passaggi di stato", "controlla i log del catalog manager".
 ---
 
 # AVANT Catalog Manager tester
