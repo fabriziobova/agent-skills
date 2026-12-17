@@ -53,6 +53,8 @@ the same environment, filter strictly on your ids.
 | 409 `transition … not allowed` | illegal transition | expected if the graph forbids it |
 | 502/500 on Draft→Available (service) | Cloudesire (`CLOUDESIRE_*`) unreachable or rejecting | environment issue; quote the 🔔/❌ Cloudesire log line |
 | 503 on create of DEPLOY zip / purchase deploy | `AID_BASE_URL` unset or aid-transformer down | environment issue (check `AID_BASE_URL`, `AID_TIMEOUT`) |
+| 400 `the company_id of the caller is required to validate the package` on create of DEPLOY zip | caller's JWT has no `company_id` claim (sent to AID as `FMID`) | test-account problem: use a user whose token carries `company_id` (decode claims, never print the token) |
+| 400 `filename NOT VALID - contains '.' besides the extension` (CoreLib) | attachment name like `app-0.1.1.zip` | payload problem: no dots in the stem (the runner replaces them with `-`) |
 | 503 `Kubernetes deploy is not enabled` / `LLO status API is not configured` / `Fulcrum Core client is not configured` | `K8S_ENABLED` off, `LLO_STATUS_BASE_URL` / `FULCRUM_CORE_*` missing | environment issue |
 | 422 `tenant not ready` | namespace `companyId` missing or without nodes (`K8S_TENANT_NODE_LABEL`) | use a real tenant/company id |
 | 422 on QUEUE deploy | zip has zero/many JSON or no top-level `tenant` | payload problem |

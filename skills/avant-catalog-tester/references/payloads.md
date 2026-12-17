@@ -37,7 +37,9 @@ demo/util/cm_api.sh POST svc /tmp/spec.json --expect 201
 Variants for negatives: `MT=BOGUS` (400), `MT=QUEUE` with this attachmentType (400), two attachments (400),
 mimeType `application/x-yaml` with the zip (400), `application/zip` with plain text (400), zip without
 `application_info.yaml` (rebuild with `zip -d`) (400), oversized body (413). `DEPLOY` needs `AID_BASE_URL`
-reachable, otherwise creation → 503. The Draft payload shows up in logs only as name/mimeType/size.
+reachable, otherwise creation → 503, and the caller's token must carry a `company_id` claim, otherwise → 400.
+Attachment names must not contain dots besides the extension (CoreLib → 400): use `skilltest-impactracker-<ts>.zip`,
+not `…-0.1.1.zip`. The Draft payload shows up in logs only as name/mimeType/size.
 
 ## Catalogue
 
